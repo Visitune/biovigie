@@ -1,0 +1,249 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil utilisateur et préférences métier de la plateforme BioVigie.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "profileType": { "type": "string", "enum": ["quality_manager", "pest_provider", "consultant"] },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "defaultStandard": { "type": "string", "enum": ["BRCGS v9", "IFS Food v8", "FSSC 22000 v6", "ISO 22000:2018", "AIB International"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "profileType", "defaultStandard", "createdAt", "updatedAt"]
+    },
+    "Site": {
+      "title": "Site",
+      "description": "Site agroalimentaire surveillé avec son contexte géographique, activité et référentiel.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "code": { "type": "string", "maxLength": 32 },
+        "activityPresetId": { "type": "string", "maxLength": 64 },
+        "activityLabel": { "type": "string", "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 80 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "primaryStandard": { "type": "string", "enum": ["BRCGS v9", "IFS Food v8", "FSSC 22000 v6", "ISO 22000:2018", "AIB International"] },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "sensitivity": { "type": "string", "enum": ["strict", "balanced", "permissive"] },
+        "baselineWindowWeeks": { "type": "number" },
+        "defaultLagDays": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "activityPresetId", "city", "latitude", "longitude", "primaryStandard", "sensitivity", "baselineWindowWeeks", "defaultLagDays", "createdAt", "updatedAt"]
+    },
+    "Zone": {
+      "title": "Zone",
+      "description": "Zone d'hygiène ou atelier du site avec niveau de criticité et multiplicateur de seuil.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["high_care", "production", "storage_raw", "storage_packaging", "reception", "expedition", "utility", "exterior"] },
+        "criticality": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "thresholdMultiplier": { "type": "number" },
+        "description": { "type": "string", "maxLength": 280 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "siteId", "name", "category", "criticality", "thresholdMultiplier", "createdAt", "updatedAt"]
+    },
+    "Trap": {
+      "title": "Trap",
+      "description": "Piège à insectes installé dans une zone du site.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "zoneId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "trapType": { "type": "string", "enum": ["deiv", "pheromone", "sticky", "drain_trap", "food_bait", "monitoring"] },
+        "targetGroup": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "locationNote": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["active", "maintenance", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "siteId", "zoneId", "code", "trapType", "targetGroup", "status", "createdAt", "updatedAt"]
+    },
+    "Reading": {
+      "title": "Reading",
+      "description": "Relevé de captures d'un piège à une date donnée, relié au groupe d'insectes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trapCode": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "zoneId": { "type": "string", "maxLength": 128 },
+        "zoneName": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "count": { "type": "number" },
+        "insectGroup": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "siteId", "trapCode", "date", "count", "insectGroup", "createdAt"]
+    },
+    "WeatherDay": {
+      "title": "WeatherDay",
+      "description": "Relevé météorologique quotidien issu d'Open-Meteo pour un site.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "tempMeanC": { "type": "number" },
+        "tempMaxC": { "type": "number" },
+        "tempMinC": { "type": "number" },
+        "humidityPct": { "type": "number" },
+        "precipMm": { "type": "number" },
+        "windKmh": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "siteId", "date", "tempMeanC", "tempMaxC", "tempMinC", "humidityPct", "precipMm", "windKmh", "updatedAt"]
+    },
+    "AlertRecord": {
+      "title": "AlertRecord",
+      "description": "Alerte et qualification d'un pic d'insectes anormal ou à surveiller.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "readingKey": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "trapCode": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "zoneName": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "insectGroup": { "type": "string", "maxLength": 64 },
+        "observedCount": { "type": "number" },
+        "expectedCount": { "type": "number" },
+        "severity": { "type": "string", "enum": ["warning", "critical"] },
+        "status": { "type": "string", "enum": ["open", "investigating", "capa_linked", "closed"] },
+        "rootCause": { "type": "string", "maxLength": 600 },
+        "resolutionNote": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "siteId", "readingKey", "trapCode", "date", "insectGroup", "observedCount", "expectedCount", "severity", "status", "createdAt", "updatedAt"]
+    },
+    "CapaAction": {
+      "title": "CapaAction",
+      "description": "Action corrective ou préventive documentée pour les audits sécurité des aliments.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alertId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "actionType": { "type": "string", "enum": ["immediate", "corrective", "preventive"] },
+        "category": { "type": "string", "enum": ["proofing", "hygiene", "raw_material", "trap_layout", "provider_treatment", "training", "other"] },
+        "zoneName": { "type": "string", "maxLength": 100 },
+        "responsibleName": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "status": { "type": "string", "enum": ["open", "in_progress", "verified", "closed"] },
+        "standardRef": { "type": "string", "maxLength": 64 },
+        "evidenceNote": { "type": "string", "maxLength": 800 },
+        "effectivenessVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "siteId", "title", "actionType", "category", "responsibleName", "dueDate", "status", "createdAt", "updatedAt"]
+    },
+    "InsectGroupConfig": {
+      "title": "InsectGroupConfig",
+      "description": "Paramètres biologiques et seuils adaptables d'un groupe d'insectes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shortCode": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "color": { "type": "string", "maxLength": 24 },
+        "baseTempC": { "type": "number" },
+        "optTempMin": { "type": "number" },
+        "optTempMax": { "type": "number" },
+        "humiditySensitivity": { "type": "number" },
+        "rainSensitivity": { "type": "number" },
+        "windSensitivity": { "type": "number" },
+        "typicalLagDays": { "type": "number" },
+        "warningThreshold": { "type": "number" },
+        "criticalThreshold": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "shortCode", "color", "baseTempC", "optTempMin", "optTempMax", "humiditySensitivity", "rainSensitivity", "windSensitivity", "typicalLagDays", "warningThreshold", "criticalThreshold", "updatedAt"]
+    },
+    "ImportProfile": {
+      "title": "ImportProfile",
+      "description": "Profil réutilisable de mapping CSV/Excel par prestataire de lutte antiparasitaire.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "providerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "delimiter": { "type": "string", "maxLength": 8 },
+        "dateFormat": { "type": "string", "enum": ["auto", "YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY"] },
+        "trapCodeCol": { "type": "string", "maxLength": 120 },
+        "dateCol": { "type": "string", "maxLength": 120 },
+        "countCol": { "type": "string", "maxLength": 120 },
+        "zoneCol": { "type": "string", "maxLength": 120 },
+        "insectGroupCol": { "type": "string", "maxLength": 120 },
+        "notesCol": { "type": "string", "maxLength": 120 },
+        "defaultInsectGroup": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "providerName", "delimiter", "dateFormat", "trapCodeCol", "dateCol", "countCol", "defaultInsectGroup", "createdAt", "updatedAt"]
+    }
+  },
+  "collections": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil utilisateur et préférences de rôle métier."
+    },
+    "/sites/{siteId}": {
+      "schema": { "$ref": "#/entities/Site" },
+      "description": "Sites agroalimentaires gérés par l'utilisateur."
+    },
+    "/sites/{siteId}/zones/{zoneId}": {
+      "schema": { "$ref": "#/entities/Zone" },
+      "description": "Zones d'hygiène rattachées au site."
+    },
+    "/sites/{siteId}/traps/{trapId}": {
+      "schema": { "$ref": "#/entities/Trap" },
+      "description": "Pièges à insectes rattachés au site."
+    },
+    "/sites/{siteId}/readings/{readingId}": {
+      "schema": { "$ref": "#/entities/Reading" },
+      "description": "Relevés de captures des pièges du site."
+    },
+    "/sites/{siteId}/weather/{dateKey}": {
+      "schema": { "$ref": "#/entities/WeatherDay" },
+      "description": "Données météo historiques quotidiennes du site."
+    },
+    "/sites/{siteId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/AlertRecord" },
+      "description": "Alertes et qualifications d'écarts du site."
+    },
+    "/sites/{siteId}/capas/{capaId}": {
+      "schema": { "$ref": "#/entities/CapaAction" },
+      "description": "Actions correctives et préventives (CAPA) du site."
+    },
+    "/insectGroups/{groupId}": {
+      "schema": { "$ref": "#/entities/InsectGroupConfig" },
+      "description": "Groupes d'insectes personnalisables par l'utilisateur."
+    },
+    "/importProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/ImportProfile" },
+      "description": "Profils de mapping CSV/Excel des prestataires de lutte antiparasitaire."
+    }
+  }
+}

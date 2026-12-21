@@ -1,0 +1,34 @@
+{
+  "name": "biovigie",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Suivi des pièges à insectes et analyse de corrélation météo pour la sécurité des aliments (BRCGS, IFS Food, FSSC 22000, ISO 22000).",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "vite --port=3000",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "lucide-react": "^0.546.0",
+    "papaparse": "^5.7.2",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "recharts": "^3.11.3",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.14.0",
+    "@types/papaparse": "^5.5.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0"
+  }
+}
