@@ -8,6 +8,7 @@ import { ImportView } from './components/ImportView';
 import { ZonesTrapsView } from './components/ZonesTrapsView';
 import { AlertsCapaView } from './components/AlertsCapaView';
 import { AuditReportView } from './components/AuditReportView';
+import { GuideView } from './components/GuideView';
 import { SettingsView } from './components/SettingsView';
 import {
   ACTIVITY_PRESETS,
@@ -46,6 +47,7 @@ const VIEW_TITLES: Record<ViewId, string> = {
   zones: 'Zones & Pièges',
   alerts: 'Alertes & CAPA',
   audit: 'Rapport d’audit',
+  guide: 'Guide d’utilisation',
   settings: 'Paramétrage',
 };
 
@@ -730,6 +732,8 @@ function BioVigieApp() {
                 capas={siteCapas}
               />
             )}
+
+            {activeView === 'guide' && <GuideView />}
 
             {activeView === 'settings' && (
               <SettingsView

@@ -60,6 +60,7 @@ export type ViewId =
   | 'zones'
   | 'alerts'
   | 'audit'
+  | 'guide'
   | 'settings';
 
 export interface UserProfile {

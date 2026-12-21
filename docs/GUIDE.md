@@ -4,6 +4,9 @@ Ce guide explique comment prendre en main l'application : charger les données d
 comprendre d'où viennent les données météo, et utiliser les analyses de corrélation et la
 prévision d'activité.
 
+> 💡 Ce guide est aussi consultable **dans l'application** : barre latérale ›
+> *Guide d'utilisation*.
+
 ---
 
 ## 1. Qu'est-ce que BioVigie ?
@@ -93,7 +96,8 @@ Dans **Corrélation météo**, le bouton **« Synchroniser Open-Meteo »** tél�
   (données historiques réelles, jusqu'à la veille) ;
 - les 2 derniers jours complétés par l'API de prévision.
 
-**Comment savoir quelle météo j'ai ?** La carte « Couverture météo du site » affiche un badge :
+**Comment savoir quelle météo j'ai ?** La carte « Couverture météo du site » et la section
+**« Historique météo du site »** affichent un badge :
 
 - 🟢 **Météo réelle Open-Meteo · le JJ/MM/AAAA** → observations réelles (après synchronisation) ;
 - 🟠 **Météo simulée (jeu de démonstration)** → données générées pour la démonstration.
@@ -104,6 +108,10 @@ appelle directement l'API publique Open-Meteo.
 > **Astuce** : après avoir créé votre vrai site, cliquez d'abord sur « Synchroniser Open-Meteo »
 > avant d'analyser les corrélations — les corrélations ne sont fiables qu'avec la vraie météo
 > de votre zone.
+
+L'**historique météo du site** (température, pluie, humidité + statistiques) est consultable
+dès la synchronisation, **même sans aucun relevé insectes** : c'est le point de départ pour
+valider que votre zone est bien couverte avant de charger vos données.
 
 ---
 

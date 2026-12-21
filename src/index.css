@@ -31,6 +31,137 @@
   }
 }
 
+/* ---- Guide d'utilisation (markdown intégré) ---- */
+.guide-md {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #344054;
+}
+
+/* Le titre est déjà affiché en haut de la vue */
+.guide-md h1,
+.guide-md h1 + hr {
+  display: none;
+}
+
+.guide-md h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: #111827;
+  margin-top: 28px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #EAECF0;
+}
+
+.guide-md h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
+  margin-top: 20px;
+  margin-bottom: 6px;
+}
+
+.guide-md p {
+  margin: 8px 0;
+}
+
+.guide-md ul,
+.guide-md ol {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.guide-md ul {
+  list-style: disc;
+}
+
+.guide-md ol {
+  list-style: decimal;
+}
+
+.guide-md li {
+  margin: 4px 0;
+}
+
+.guide-md strong {
+  color: #111827;
+  font-weight: 600;
+}
+
+.guide-md a {
+  color: #0F766E;
+  text-decoration: underline;
+}
+
+.guide-md code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: #F2F4F7;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.guide-md pre {
+  background: #112122;
+  color: #E6ECEC;
+  padding: 14px 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 12.5px;
+  margin: 12px 0;
+}
+
+.guide-md pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.guide-md blockquote {
+  border-left: 3px solid #0F766E;
+  background: #F0FDFA;
+  color: #0F4C46;
+  padding: 8px 14px;
+  margin: 12px 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.guide-md blockquote p {
+  margin: 4px 0;
+}
+
+.guide-md table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 13px;
+  display: block;
+  overflow-x: auto;
+}
+
+.guide-md th {
+  background: #F9FAFB;
+  border: 1px solid #E4E7EC;
+  padding: 7px 12px;
+  text-align: left;
+  font-weight: 600;
+  color: #475467;
+  white-space: nowrap;
+}
+
+.guide-md td {
+  border: 1px solid #E4E7EC;
+  padding: 7px 12px;
+  color: #344054;
+}
+
+.guide-md hr {
+  border: none;
+  border-top: 1px solid #E4E7EC;
+  margin: 24px 0;
+}
+
 /* Custom hairline scrollbar for dense data tables */
 ::-webkit-scrollbar {
   width: 6px;

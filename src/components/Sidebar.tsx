@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   Building2,
   ClipboardCheck,
   CloudRain,
@@ -38,6 +39,7 @@ const NAV_ITEMS: { id: ViewId; label: string; icon: typeof BarChart3 }[] = [
   { id: 'zones', label: 'Zones & Pièges', icon: MapPin },
   { id: 'alerts', label: 'Alertes & CAPA', icon: AlertTriangle },
   { id: 'audit', label: 'Rapport d’audit', icon: ClipboardCheck },
+  { id: 'guide', label: 'Guide d’utilisation', icon: BookOpen },
   { id: 'settings', label: 'Paramétrage', icon: Settings },
 ];
 

@@ -12,10 +12,11 @@ import {
   YAxis,
   ZAxis,
 } from 'recharts';
-import { CloudDownload, CloudSun, Loader2 } from 'lucide-react';
+import { CloudDownload, CloudSun, Loader2, Thermometer } from 'lucide-react';
 import {
   computeLagCorrelationMatrix,
   formatLongDate,
+  formatShortDate,
   predictActivity,
 } from '../lib/analyticsEngine';
 import { fetchOpenMeteoForecast } from '../lib/weatherService';
@@ -81,6 +82,14 @@ const RISK_STYLES: Record<ForecastRisk, { badge: string; label: string }> = {
   high: { badge: 'bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]', label: 'Pic attendu' },
 };
 
+type WeatherLineKey = 'tempMeanC' | 'humidityPct' | 'windKmh';
+
+const WEATHER_LINE_LABELS: Record<WeatherLineKey, string> = {
+  tempMeanC: 'Température moyenne (°C)',
+  humidityPct: 'Humidité relative (%)',
+  windKmh: 'Vent maximal moyen (km/h)',
+};
+
 export function CorrelationView({
   site,
   enrichedReadings,
@@ -97,6 +106,7 @@ export function CorrelationView({
   const [forecastWeather, setForecastWeather] = useState<WeatherDay[]>([]);
   const [isFetchingForecast, setIsFetchingForecast] = useState(false);
   const [forecastError, setForecastError] = useState<string | null>(null);
+  const [weatherLineVar, setWeatherLineVar] = useState<WeatherLineKey>('tempMeanC');
 
   const activeGroup = useMemo(
     () => insectGroups.find((g) => g.id === groupFilter) ?? null,
@@ -170,6 +180,32 @@ export function CorrelationView({
       count: sorted.length,
     };
   }, [weatherDays]);
+
+  // ---- Weather history series + summary stats (usable BEFORE any insect readings exist)
+  const weatherSeries = useMemo(
+    () =>
+      [...weatherDays]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((w) => ({ ...w, label: formatShortDate(w.date) })),
+    [weatherDays]
+  );
+
+  const weatherStats = useMemo(() => {
+    if (weatherSeries.length === 0) return null;
+    const n = weatherSeries.length;
+    const tempSum = weatherSeries.reduce((s, w) => s + w.tempMeanC, 0);
+    const humSum = weatherSeries.reduce((s, w) => s + w.humidityPct, 0);
+    const rainSum = weatherSeries.reduce((s, w) => s + w.precipMm, 0);
+    return {
+      n,
+      tempAvg: Math.round((tempSum / n) * 10) / 10,
+      tempMin: Math.min(...weatherSeries.map((w) => w.tempMinC)),
+      tempMax: Math.max(...weatherSeries.map((w) => w.tempMaxC)),
+      humAvg: Math.round(humSum / n),
+      rainTotal: Math.round(rainSum * 10) / 10,
+      rainDays: weatherSeries.filter((w) => w.precipMm > 0).length,
+    };
+  }, [weatherSeries]);
 
   // ---- 7-day activity projection (real Open-Meteo forecast + measured correlations)
   const handleLoadForecast = async () => {
@@ -314,6 +350,145 @@ export function CorrelationView({
         </div>
       </div>
 
+      {/* Weather history — visible even before any insect readings exist */}
+      <section className="bg-white border border-[#E4E7EC] rounded-lg overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E4E7EC] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#111827] flex items-center gap-2">
+              <Thermometer className="w-4 h-4 text-[#0F766E]" />
+              Historique météo du site
+            </h2>
+            <p className="text-xs text-[#667085] mt-0.5">
+              Température, pluie et humidité observées — consultable même sans aucun relevé
+              d’insectes.
+            </p>
+          </div>
+          {weatherSeries.length > 0 && (
+            <select
+              value={weatherLineVar}
+              onChange={(e) => setWeatherLineVar(e.target.value as WeatherLineKey)}
+              aria-label="Paramètre météo affiché"
+              className="bg-white border border-[#D0D5DD] rounded-md px-3 py-1.5 text-xs font-medium text-[#111827] cursor-pointer"
+            >
+              {(Object.entries(WEATHER_LINE_LABELS) as [WeatherLineKey, string][]).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="p-6">
+          {weatherSeries.length === 0 ? (
+            <div className="border border-dashed border-[#D0D5DD] rounded-md px-4 py-8 flex flex-col items-center gap-3 text-center">
+              <p className="text-xs text-[#667085] max-w-md leading-relaxed">
+                Aucune donnée météo pour ce site pour le moment. La synchronisation fonctionne
+                dès la création du site, sans aucun relevé insectes : elle récupère les
+                observations réelles Open-Meteo de la ville choisie.
+              </p>
+              <button
+                type="button"
+                onClick={onSyncWeather}
+                disabled={!site || isSyncingWeather}
+                className="inline-flex items-center gap-2 px-4 py-2 text-[13px] font-medium bg-[#0F766E] text-white rounded-md hover:bg-[#115E59] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {isSyncingWeather ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CloudDownload className="w-4 h-4" />
+                )}
+                Synchroniser Open-Meteo
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Summary stats */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+                <div className="bg-[#F9FAFB] border border-[#EAECF0] rounded-md px-4 py-3">
+                  <p className="text-[11px] font-medium text-[#667085]">Couverture</p>
+                  <p className="text-lg font-semibold text-[#111827] font-mono tabular-nums">
+                    {weatherStats?.n} <span className="text-xs font-normal text-[#667085]">jours</span>
+                  </p>
+                </div>
+                <div className="bg-[#F9FAFB] border border-[#EAECF0] rounded-md px-4 py-3">
+                  <p className="text-[11px] font-medium text-[#667085]">Température moyenne</p>
+                  <p className="text-lg font-semibold text-[#111827] font-mono tabular-nums">
+                    {weatherStats?.tempAvg} <span className="text-xs font-normal text-[#667085]">°C</span>
+                  </p>
+                  <p className="text-[11px] text-[#98A2B3] font-mono tabular-nums">
+                    min {weatherStats?.tempMin} · max {weatherStats?.tempMax}
+                  </p>
+                </div>
+                <div className="bg-[#F9FAFB] border border-[#EAECF0] rounded-md px-4 py-3">
+                  <p className="text-[11px] font-medium text-[#667085]">Pluie cumulée</p>
+                  <p className="text-lg font-semibold text-[#111827] font-mono tabular-nums">
+                    {weatherStats?.rainTotal} <span className="text-xs font-normal text-[#667085]">mm</span>
+                  </p>
+                  <p className="text-[11px] text-[#98A2B3] font-mono tabular-nums">
+                    {weatherStats?.rainDays} jours de pluie
+                  </p>
+                </div>
+                <div className="bg-[#F9FAFB] border border-[#EAECF0] rounded-md px-4 py-3">
+                  <p className="text-[11px] font-medium text-[#667085]">Humidité moyenne</p>
+                  <p className="text-lg font-semibold text-[#111827] font-mono tabular-nums">
+                    {weatherStats?.humAvg} <span className="text-xs font-normal text-[#667085]">%</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Chart: selected variable + rainfall */}
+              <div className="h-[240px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={weatherSeries} margin={{ top: 10, right: 10, bottom: 10, left: -10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EAECF0" />
+                    <XAxis
+                      dataKey="label"
+                      interval="preserveStartEnd"
+                      tick={{ fontSize: 11, fill: '#667085' }}
+                    />
+                    <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#667085' }} />
+                    <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#93C5FD' }} />
+                    <Tooltip
+                      formatter={(value: unknown, name: unknown) => [String(value), String(name)]}
+                      contentStyle={{
+                        backgroundColor: '#FFFFFF',
+                        border: '1px solid #E4E7EC',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar
+                      yAxisId="right"
+                      dataKey="precipMm"
+                      name="Pluie (mm)"
+                      fill="#BFDBFE"
+                      barSize={6}
+                    />
+                    <Line
+                      yAxisId="left"
+                      type="monotone"
+                      dataKey={weatherLineVar}
+                      name={WEATHER_LINE_LABELS[weatherLineVar]}
+                      stroke="#0F766E"
+                      strokeWidth={2}
+                      dot={false}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+
+              <p className="text-[11px] text-[#98A2B3] mt-3">
+                Source :{' '}
+                {weatherSyncedAt
+                  ? `observations réelles Open-Meteo, synchronisées le ${new Date(weatherSyncedAt).toLocaleDateString('fr-FR')}.`
+                  : 'données simulées du jeu de démonstration — cliquez sur « Synchroniser Open-Meteo » pour des observations réelles de votre zone.'}
+              </p>
+            </>
+          )}
+        </div>
+      </section>
+
       {/* Pearson Lag Heatmap */}
       <section className="bg-white border border-[#E4E7EC] rounded-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-[#E4E7EC]">
@@ -404,8 +579,10 @@ export function CorrelationView({
 
         <div className="h-[310px] w-full">
           {scatterData.length === 0 ? (
-            <div className="h-full flex items-center justify-center border border-dashed border-[#D0D5DD] rounded-md text-xs text-[#667085]">
-              Données météo manquantes pour ce paramètre.
+            <div className="h-full flex items-center justify-center border border-dashed border-[#D0D5DD] rounded-md text-xs text-[#667085] text-center px-4">
+              {filteredReadings.length === 0
+                ? 'Aucun relevé pour l’instant : la dispersion apparaîtra dès vos premières données d’insectes.'
+                : 'Données météo manquantes pour ce paramètre.'}
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -486,11 +663,43 @@ export function CorrelationView({
             </div>
           )}
 
-          {forecast.length === 0 && !forecastError && (
+          {forecast.length === 0 && !forecastError && forecastWeather.length === 0 && (
             <div className="border border-dashed border-[#D0D5DD] rounded-md px-4 py-6 text-center text-xs text-[#667085] leading-relaxed">
               {filteredReadings.length === 0
-                ? 'Ajoutez des relevés pour disposer d’un historique suffisant à la projection.'
+                ? 'Cliquez sur « Charger la prévision 7 jours » pour afficher la météo des prochains jours — même sans relevé insectes. La projection d’activité, elle, devient possible dès vos premiers relevés.'
                 : 'Cliquez sur « Charger la prévision 7 jours » pour projeter l’activité insectes à partir de vos corrélations mesurées et de la météo réelle des prochains jours. Aucune donnée ne quitte votre navigateur : seul l’API public Open-Meteo est appelé.'}
+            </div>
+          )}
+
+          {forecast.length === 0 && !forecastError && forecastWeather.length > 0 && (
+            <div className="space-y-3">
+              <div className="bg-[#FFFAEB] border border-[#FDE68A] rounded-md px-4 py-3 text-[13px] text-[#B54708]">
+                Prévision météo récupérée pour les 7 prochains jours. La{' '}
+                <strong>projection d’activité</strong> nécessite un historique de relevés
+                suffisant (au moins 4 relevés par groupe d’insectes) : ajoutez vos premiers
+                relevés pour l’activer.
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                {forecastWeather.map((d) => (
+                  <div
+                    key={d.date}
+                    className="bg-[#F9FAFB] border border-[#EAECF0] rounded-md px-3 py-3 text-center"
+                  >
+                    <p className="text-[11px] font-medium text-[#667085]">
+                      {formatShortDate(d.date)}
+                    </p>
+                    <p className="text-lg font-semibold text-[#111827] font-mono tabular-nums mt-0.5">
+                      {d.tempMeanC}°
+                    </p>
+                    <p className="text-[11px] font-mono tabular-nums text-[#667085]">
+                      {d.precipMm} mm
+                    </p>
+                    <p className="text-[11px] font-mono tabular-nums text-[#98A2B3]">
+                      {d.humidityPct} %
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
