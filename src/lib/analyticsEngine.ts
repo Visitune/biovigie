@@ -1,4 +1,5 @@
 import type {
+  ActivityForecastDay,
   AnomalyClassification,
   EnrichedReading,
   InsectGroupConfig,
@@ -456,4 +457,148 @@ export function formatLongDate(dateStr: string): string {
   if (!dateStr || dateStr.length < 10) return dateStr;
   const [y, m, d] = dateStr.split('-');
   return `${d}/${m}/${y}`;
+}
+
+/**
+ * Projects trap activity for the upcoming forecast days.
+ *
+ * Method (indicative, not contractual):
+ * 1. Fit per-insect-group statistics on the site's own history:
+ *    - baseline  = median of observed daily captures
+ *    - warning / critical refs = median adjusted thresholds × active traps
+ * 2. For each forecast day, slide the biological weather window (lag = the
+ *    group's typical lag) over the combined observed + forecast weather series
+ *    and compute the bio-index (temperature bell / humidity / rain / wind).
+ * 3. predicted = baseline × bioIndex, aggregated across groups; the risk level
+ *    compares the prediction with the aggregated warning / critical refs.
+ */
+export function predictActivity(
+  enriched: EnrichedReading[],
+  historyWeather: WeatherDay[],
+  forecastWeather: WeatherDay[],
+  insectGroups: InsectGroupConfig[],
+  site: Site | null
+): ActivityForecastDay[] {
+  if (enriched.length === 0 || forecastWeather.length === 0) return [];
+
+  const groupMap = new Map(
+    (insectGroups.length > 0 ? insectGroups : DEFAULT_INSECT_GROUPS).map((g) => [g.id, g])
+  );
+
+  // ---- 1. Per-group statistics fitted on observed readings
+  const dailyByGroup = new Map<string, Map<string, number>>();
+  const warnSamples = new Map<string, number[]>();
+  const critSamples = new Map<string, number[]>();
+  const trapsByGroup = new Map<string, Set<string>>();
+
+  for (const r of enriched) {
+    if (!groupMap.has(r.insectGroup)) continue;
+
+    const byDate = dailyByGroup.get(r.insectGroup) ?? new Map<string, number>();
+    byDate.set(r.date, (byDate.get(r.date) ?? 0) + r.count);
+    dailyByGroup.set(r.insectGroup, byDate);
+
+    const warns = warnSamples.get(r.insectGroup) ?? [];
+    warns.push(r.warningThresholdAdj);
+    warnSamples.set(r.insectGroup, warns);
+
+    const crits = critSamples.get(r.insectGroup) ?? [];
+    crits.push(r.criticalThresholdAdj);
+    critSamples.set(r.insectGroup, crits);
+
+    const traps = trapsByGroup.get(r.insectGroup) ?? new Set<string>();
+    traps.add(r.trapCode.toLowerCase());
+    trapsByGroup.set(r.insectGroup, traps);
+  }
+
+  const groupStats = new Map<
+    string,
+    {
+      baseline: number;
+      warnRef: number;
+      critRef: number;
+      lag: number;
+      group: InsectGroupConfig;
+    }
+  >();
+
+  for (const [groupId, byDate] of dailyByGroup.entries()) {
+    const group = groupMap.get(groupId);
+    if (!group) continue;
+    const totals = [...byDate.values()];
+    if (totals.length < 4) continue; // not enough history to project
+    const baseline = median(totals);
+    if (baseline <= 0) continue;
+
+    const trapCount = Math.max(1, trapsByGroup.get(groupId)?.size ?? 1);
+    const warnRef = median(warnSamples.get(groupId) ?? [group.warningThreshold]) * trapCount;
+    const critRef = median(critSamples.get(groupId) ?? [group.criticalThreshold]) * trapCount;
+
+    groupStats.set(groupId, {
+      baseline: Math.round(baseline * 10) / 10,
+      warnRef: Math.round(warnRef * 10) / 10,
+      critRef: Math.round(critRef * 10) / 10,
+      lag: group.typicalLagDays ?? site?.defaultLagDays ?? 14,
+      group,
+    });
+  }
+
+  if (groupStats.size === 0) return [];
+
+  // ---- 2. Combined weather series: observed history + upcoming forecast
+  const weatherMap = new Map(historyWeather.map((w) => [w.date, w]));
+  for (const w of forecastWeather) weatherMap.set(w.date, w);
+
+  const forecastSorted = [...forecastWeather].sort((a, b) => a.date.localeCompare(b.date));
+
+  // ---- 3. Day-by-day projection
+  return forecastSorted.map((day) => {
+    let predicted = 0;
+    let baseline = 0;
+    let warningRef = 0;
+    let criticalRef = 0;
+    let bioSum = 0;
+    let driver = { name: '—', pred: -1, lag: 0 };
+
+    for (const stats of groupStats.values()) {
+      const window = getWeatherWindow(weatherMap, day.date, stats.lag, stats.group.baseTempC);
+      const bioIdx = computeBioIndex(window, stats.group);
+      const pred = Math.max(0, Math.round(stats.baseline * bioIdx * 10) / 10);
+
+      predicted += pred;
+      baseline += stats.baseline;
+      warningRef += stats.warnRef;
+      criticalRef += stats.critRef;
+      bioSum += bioIdx;
+
+      if (pred > driver.pred) {
+        driver = { name: stats.group.name, pred, lag: stats.lag };
+      }
+    }
+
+    predicted = Math.round(predicted * 10) / 10;
+    baseline = Math.round(baseline * 10) / 10;
+    warningRef = Math.round(warningRef * 10) / 10;
+    criticalRef = Math.round(criticalRef * 10) / 10;
+
+    let risk: ActivityForecastDay['risk'] = 'low';
+    if (criticalRef > 0 && predicted >= criticalRef) risk = 'high';
+    else if (warningRef > 0 && predicted >= warningRef) risk = 'medium';
+
+    return {
+      date: day.date,
+      label: formatShortDate(day.date),
+      predicted,
+      baseline,
+      warningRef,
+      criticalRef,
+      risk,
+      bioIndex: Math.round((bioSum / groupStats.size) * 100) / 100,
+      driverGroup: driver.name,
+      driverLagDays: driver.lag,
+      tempMeanC: day.tempMeanC,
+      precipMm: day.precipMm,
+      humidityPct: day.humidityPct,
+    };
+  });
 }

@@ -14,11 +14,16 @@ BioVigie est une application web **sans serveur ni compte** : elle détecte les 
 anormaux à la lumière des conditions météo, qualifie les anomalies et produit des analyses de
 tendance prêtes pour l'audit (BRCGS, IFS, FSSC 22000, ISO 22000).
 
+> 📖 **[Guide d'utilisation](docs/GUIDE.md)** — démarrage, jeu de démonstration, météo réelle ou
+> simulée, corrélations, **prévision d'activité 7 jours**, sauvegarde, PWA.
+
 ## Fonctionnalités
 
 - **Tableau de bord** — relevés enrichis, classifications d'anomalies, alertes et CAPA ouvertes
 - **Corrélation météo** — synchronisation Open-Meteo (température, humidité, pluie, vent) et
   analyse de corrélation avec décalage (lag) réglable
+- **Prévision d'activité 7 jours** — projection de l'activité insectes à partir des corrélations
+  mesurées et de la prévision météo réelle (niveaux de risque, groupe moteur)
 - **Import de relevés** — CSV / Excel avec profils de mapping réutilisables par prestataire
 - **Zones & pièges** — zones d'hygiène, criticité, multiplicateurs de seuil, DEIV / phéromones /
   drain traps / appâts
@@ -86,6 +91,7 @@ public/
 ├── sw.js                   # service worker (coquille en cache, API jamais interceptées)
 └── icons/                  # icônes 192 / 512 / maskable / apple-touch / favicon
 docs/
+├── GUIDE.md                # guide d'utilisation (démo, météo réelle, prévision, sauvegarde)
 ├── PRD.md                  # spécification du produit
 ├── data-model.schema.json  # schéma du modèle de données
 └── securite-historique-firestore.md  # spécification de sécurité (version historique, avant le retrait de Firebase)

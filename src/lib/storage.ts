@@ -30,6 +30,8 @@ export interface Workspace {
   traps: Trap[];
   readings: Reading[];
   weatherBySite: Record<string, WeatherDay[]>;
+  /** Date ISO de dernière synchronisation météo réelle Open-Meteo, par site. */
+  weatherSyncedAt: Record<string, string>;
   alerts: AlertRecord[];
   capas: CapaAction[];
   insectGroups: InsectGroupConfig[];
@@ -81,6 +83,13 @@ export function parseWorkspace(text: string): Workspace {
     readings: asArray<Reading>(raw.readings),
     weatherBySite: isPlainObject(raw.weatherBySite)
       ? (raw.weatherBySite as Record<string, WeatherDay[]>)
+      : {},
+    weatherSyncedAt: isPlainObject(raw.weatherSyncedAt)
+      ? Object.fromEntries(
+          Object.entries(raw.weatherSyncedAt).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string'
+          )
+        )
       : {},
     alerts: asArray<AlertRecord>(raw.alerts),
     capas: asArray<CapaAction>(raw.capas),

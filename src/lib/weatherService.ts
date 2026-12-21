@@ -42,6 +42,53 @@ function addDays(dateStr: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+interface OpenMeteoDaily {
+  time: string[];
+  temperature_2m_mean: (number | null)[];
+  temperature_2m_max: (number | null)[];
+  temperature_2m_min: (number | null)[];
+  relative_humidity_2m_mean: (number | null)[];
+  precipitation_sum: (number | null)[];
+  wind_speed_10m_max: (number | null)[];
+}
+
+function mapDailyToWeatherDays(daily: OpenMeteoDaily | undefined): WeatherDay[] {
+  const out: WeatherDay[] = [];
+  if (!daily?.time) return out;
+  for (let i = 0; i < daily.time.length; i++) {
+    const tMean = daily.temperature_2m_mean[i];
+    if (tMean === null || tMean === undefined) continue;
+    out.push({
+      date: daily.time[i],
+      tempMeanC: Math.round(tMean * 10) / 10,
+      tempMaxC: Math.round((daily.temperature_2m_max[i] ?? tMean) * 10) / 10,
+      tempMinC: Math.round((daily.temperature_2m_min[i] ?? tMean) * 10) / 10,
+      humidityPct: Math.round(Math.min(100, Math.max(0, daily.relative_humidity_2m_mean[i] ?? 65))),
+      precipMm: Math.round(Math.max(0, daily.precipitation_sum[i] ?? 0) * 10) / 10,
+      windKmh: Math.round(Math.max(0, daily.wind_speed_10m_max[i] ?? 0) * 10) / 10,
+    });
+  }
+  return out;
+}
+
+/**
+ * Fetches real daily weather FORECAST for the next `days` days from Open-Meteo.
+ * Used by the 7-day activity projection.
+ */
+export async function fetchOpenMeteoForecast(
+  latitude: number,
+  longitude: number,
+  days = 7
+): Promise<WeatherDay[]> {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&forecast_days=${days}&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean,precipitation_sum,wind_speed_10m_max&timezone=auto`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Erreur API météo Open-Meteo (${res.status}) : prévision indisponible.`);
+  }
+  const data = (await res.json()) as { daily?: OpenMeteoDaily };
+  return mapDailyToWeatherDays(data.daily).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /**
  * Fetches real daily historical weather observations from Open-Meteo Archive API
  * covering [startDate, endDate] inclusive. Automatically caps endDate to yesterday
@@ -64,39 +111,8 @@ export async function fetchOpenMeteoWeather(
     if (!res.ok) {
       throw new Error(`Erreur API météo Open-Meteo (${res.status}). Vérifiez les coordonnées ou la plage de dates.`);
     }
-    const data = (await res.json()) as {
-      daily?: {
-        time: string[];
-        temperature_2m_mean: (number | null)[];
-        temperature_2m_max: (number | null)[];
-        temperature_2m_min: (number | null)[];
-        relative_humidity_2m_mean: (number | null)[];
-        precipitation_sum: (number | null)[];
-        wind_speed_10m_max: (number | null)[];
-      };
-    };
-
-    const daily = data.daily;
-    if (daily?.time) {
-      for (let i = 0; i < daily.time.length; i++) {
-        const tMean = daily.temperature_2m_mean[i];
-        const tMax = daily.temperature_2m_max[i];
-        const tMin = daily.temperature_2m_min[i];
-        const hum = daily.relative_humidity_2m_mean[i];
-        const precip = daily.precipitation_sum[i];
-        const wind = daily.wind_speed_10m_max[i];
-        if (tMean === null || tMean === undefined) continue;
-        results.push({
-          date: daily.time[i],
-          tempMeanC: Math.round(tMean * 10) / 10,
-          tempMaxC: Math.round((tMax ?? tMean) * 10) / 10,
-          tempMinC: Math.round((tMin ?? tMean) * 10) / 10,
-          humidityPct: Math.round(Math.min(100, Math.max(0, hum ?? 65))),
-          precipMm: Math.round(Math.max(0, precip ?? 0) * 10) / 10,
-          windKmh: Math.round(Math.max(0, wind ?? 0) * 10) / 10,
-        });
-      }
-    }
+    const data = (await res.json()) as { daily?: OpenMeteoDaily };
+    results.push(...mapDailyToWeatherDays(data.daily));
   }
 
   // Pull recent days (up to today) from Forecast API if needed
@@ -110,35 +126,11 @@ export async function fetchOpenMeteoWeather(
       const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&past_days=${diffDays}&forecast_days=1&daily=temperature_2m_mean,temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean,precipitation_sum,wind_speed_10m_max&timezone=auto`;
       const fRes = await fetch(forecastUrl);
       if (fRes.ok) {
-        const fData = (await fRes.json()) as {
-          daily?: {
-            time: string[];
-            temperature_2m_mean: (number | null)[];
-            temperature_2m_max: (number | null)[];
-            temperature_2m_min: (number | null)[];
-            relative_humidity_2m_mean: (number | null)[];
-            precipitation_sum: (number | null)[];
-            wind_speed_10m_max: (number | null)[];
-          };
-        };
-        const daily = fData.daily;
+        const fData = (await fRes.json()) as { daily?: OpenMeteoDaily };
         const existingDates = new Set(results.map((r) => r.date));
-        if (daily?.time) {
-          for (let i = 0; i < daily.time.length; i++) {
-            const dt = daily.time[i];
-            if (existingDates.has(dt) || dt < startDate || dt > endDate) continue;
-            const tMean = daily.temperature_2m_mean[i];
-            if (tMean === null || tMean === undefined) continue;
-            results.push({
-              date: dt,
-              tempMeanC: Math.round(tMean * 10) / 10,
-              tempMaxC: Math.round((daily.temperature_2m_max[i] ?? tMean) * 10) / 10,
-              tempMinC: Math.round((daily.temperature_2m_min[i] ?? tMean) * 10) / 10,
-              humidityPct: Math.round(Math.min(100, Math.max(0, daily.relative_humidity_2m_mean[i] ?? 65))),
-              precipMm: Math.round(Math.max(0, daily.precipitation_sum[i] ?? 0) * 10) / 10,
-              windKmh: Math.round(Math.max(0, daily.wind_speed_10m_max[i] ?? 0) * 10) / 10,
-            });
-          }
+        for (const day of mapDailyToWeatherDays(fData.daily)) {
+          if (existingDates.has(day.date) || day.date < startDate || day.date > endDate) continue;
+          results.push(day);
         }
       }
     } catch {

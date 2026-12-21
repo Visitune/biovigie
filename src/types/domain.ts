@@ -258,6 +258,25 @@ export interface LagCorrelationRow {
   compositeScore: number;
 }
 
+export type ForecastRisk = 'low' | 'medium' | 'high';
+
+/** Projection d'activité insectes pour un jour de prévision météo (7 jours). */
+export interface ActivityForecastDay {
+  date: string; // YYYY-MM-DD
+  label: string; // date courte affichable
+  predicted: number; // captures totales attendues (tous groupes)
+  baseline: number; // niveau habituel (médiane observée)
+  warningRef: number; // seuil d'alerte agrégé (site)
+  criticalRef: number; // seuil critique agrégé (site)
+  risk: ForecastRisk;
+  bioIndex: number; // indice biologique moyen (1 = neutre)
+  driverGroup: string; // groupe dominant ce jour-là
+  driverLagDays: number; // décalage biologique retenu pour ce groupe
+  tempMeanC: number | null;
+  precipMm: number | null;
+  humidityPct: number | null;
+}
+
 export interface ActivityPreset {
   id: string;
   label: string;

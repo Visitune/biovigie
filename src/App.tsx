@@ -71,6 +71,8 @@ function BioVigieApp() {
   const [traps, setTraps] = useState<Trap[]>([]);
   const [readings, setReadings] = useState<Reading[]>([]);
   const [weatherBySite, setWeatherBySite] = useState<Record<string, WeatherDay[]>>({});
+  // ISO date of the last REAL Open-Meteo sync, per site (absent = simulated demo weather)
+  const [weatherSyncedAt, setWeatherSyncedAt] = useState<Record<string, string>>({});
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
   const [capas, setCapas] = useState<CapaAction[]>([]);
   const [insectGroups, setInsectGroups] = useState<InsectGroupConfig[]>(DEFAULT_INSECT_GROUPS);
@@ -115,6 +117,7 @@ function BioVigieApp() {
       setTraps(saved.traps);
       setReadings(saved.readings);
       setWeatherBySite(saved.weatherBySite);
+      setWeatherSyncedAt(saved.weatherSyncedAt ?? {});
       setAlerts(saved.alerts);
       setCapas(saved.capas);
       setInsectGroups(saved.insectGroups.length > 0 ? saved.insectGroups : DEFAULT_INSECT_GROUPS);
@@ -143,6 +146,7 @@ function BioVigieApp() {
           traps,
           readings,
           weatherBySite,
+          weatherSyncedAt,
           alerts,
           capas,
           insectGroups,
@@ -167,6 +171,7 @@ function BioVigieApp() {
     traps,
     readings,
     weatherBySite,
+    weatherSyncedAt,
     alerts,
     capas,
     insectGroups,
@@ -239,6 +244,7 @@ function BioVigieApp() {
         return;
       }
       setWeatherBySite((prev) => ({ ...prev, [activeSite.id]: days }));
+      setWeatherSyncedAt((prev) => ({ ...prev, [activeSite.id]: new Date().toISOString() }));
       setIsSampleData(false);
       setWeatherSyncMessage(
         `${days.length} jours de données météo réelles Open-Meteo synchronisés (${activeSite.city}).`
@@ -504,6 +510,7 @@ function BioVigieApp() {
       traps,
       readings,
       weatherBySite,
+      weatherSyncedAt,
       alerts,
       capas,
       insectGroups,
@@ -525,6 +532,7 @@ function BioVigieApp() {
     setTraps(ws.traps);
     setReadings(ws.readings);
     setWeatherBySite(ws.weatherBySite);
+    setWeatherSyncedAt(ws.weatherSyncedAt ?? {});
     setAlerts(ws.alerts);
     setCapas(ws.capas);
     setInsectGroups(ws.insectGroups.length > 0 ? ws.insectGroups : DEFAULT_INSECT_GROUPS);
@@ -537,6 +545,7 @@ function BioVigieApp() {
   const handleResetData = async () => {
     localStorageAdapter.clear();
     loadDemoData();
+    setWeatherSyncedAt({});
     setIsSampleData(true);
     setAppError(null);
   };
@@ -666,6 +675,7 @@ function BioVigieApp() {
                 onSyncWeather={handleSyncWeather}
                 isSyncingWeather={isSyncingWeather}
                 weatherSyncMessage={weatherSyncMessage}
+                weatherSyncedAt={weatherSyncedAt[activeSiteId] ?? null}
               />
             )}
 
