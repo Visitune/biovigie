@@ -1,4 +1,5 @@
 import type { WeatherDay } from '../types/domain';
+import { todayISO } from './date';
 
 export interface GeoLocationResult {
   name: string;
@@ -100,7 +101,7 @@ export async function fetchOpenMeteoWeather(
   startDate: string,
   endDate: string
 ): Promise<WeatherDay[]> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const archiveEndLimit = addDays(today, -2);
   const effectiveArchiveEnd = endDate > archiveEndLimit ? archiveEndLimit : endDate;
   const results: WeatherDay[] = [];

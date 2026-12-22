@@ -18,6 +18,8 @@ Points clés :
 
 - **Aucun compte, aucun serveur** — l'application tourne entièrement dans votre navigateur.
 - **Vos données restent sur votre appareil** (stockage local du navigateur).
+- **Chaque écran a son propre lien** (`…/#/correlation`, `…/#/guide`) : favoris, retour
+  arrière du navigateur et rafraîchissement restent sur l'écran affiché.
 - La météo réelle vient de l'API publique **Open-Meteo** (gratuite, sans clé d'API), appelée
   directement depuis votre navigateur.
 
@@ -153,7 +155,8 @@ votre activité insectes sur la semaine à venir.
 ### Ce que vous obtenez
 
 - **Une bannière d'analyse** : jour du pic attendu, nombre de captures attendues, seuil dépassé,
-  groupe d'insectes moteur et son décalage ;
+  groupe d'insectes moteur et son décalage, **nombre de relevés utilisés pour calibrer le modèle
+  et niveau de confiance** (faible / moyen / élevé) ;
 - **Un graphique** : activité prédite vs niveau habituel, avec la pluie prévue en barres ;
 - **Un tableau jour par jour** : météo prévue, captures prédites, niveau habituel, groupe moteur,
   niveau de risque (Maîtrisé / À surveiller / Pic attendu).
@@ -163,9 +166,12 @@ votre activité insectes sur la semaine à venir.
 - Projection **indicative**, destinée à la **vigilance préventive** et à la planification des
   contrôles (renforcer les relevés avant un pic prévu) — elle ne remplace ni les relevés
   réglementaires ni le jugement de l'auditeur.
+- Le modèle n'est calibré que sur la **fenêtre glissante du site** (8 semaines par défaut,
+  réglable dans Paramétrage) : seuls les relevés récents pèsent dans la projection.
 - La fiabilité dépend de la **qualité de votre historique** : au moins ~4 relevés par groupe
   d'insectes, et une **météo réelle synchronisée** (avec la météo simulée de la démo, la
-  projection fonctionne mais sur des données générées).
+  projection fonctionne mais sur des données générées). Le niveau de confiance affiché
+  traduit ce volume de données (< 60 relevés : faible, < 150 : moyen, sinon élevé).
 - Les prévisions météo au-delà de 5-7 jours deviennent incertaines : traitez le dernier jour
   avec prudence.
 
@@ -207,6 +213,14 @@ Quand un pic est détecté (classification *anormal* ou *avertissement*) :
 ⚠️ **Vos données vivent uniquement dans le navigateur.** Effacer les données du site, vider le
 cache ou changer d'appareil les fait disparaître. **Exportez régulièrement une sauvegarde** —
 c'est le seul fichier à conserver précieusement.
+
+**Rappel intégré** : si aucune sauvegarde n'a été exportée (ou si la dernière date de plus de
+30 jours), une bannière bleue vous le rappelle en haut de l'écran avec un bouton
+*Exporter maintenant*.
+
+**Sécurités anti-mauvais clic** : toute suppression (site, zone, pièce, CAPA) et tout remplacement
+de données par une sauvegarde passent par une **boîte de confirmation**, suivie d'une fenêtre
+d'**annulation de 30 secondes** (bouton *Annuler* en bas de l'écran).
 
 ---
 

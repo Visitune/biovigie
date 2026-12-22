@@ -10,11 +10,50 @@ import type {
   WeatherDay,
   Zone,
 } from '../types/domain';
+import { todayISO } from './date';
 
 /** Version du schéma de sauvegarde — incrémenter à chaque évolution du format. */
 export const WORKSPACE_VERSION = 1;
 
 const STORAGE_KEY = 'biovigie.workspace.v1';
+
+/** Copie de conservation d'une sauvegarde illisible : jamais écrasée automatiquement. */
+const CORRUPT_KEY = 'biovigie.workspace.v1.corrupt';
+
+export function hasCorruptBackup(): boolean {
+  try {
+    return localStorage.getItem(CORRUPT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function clearCorruptBackup(): void {
+  try {
+    localStorage.removeItem(CORRUPT_KEY);
+  } catch {
+    /* noop */
+  }
+}
+
+/** Date ISO du dernier export de sauvegarde (rappel périodique). */
+const LAST_EXPORT_KEY = 'biovigie.lastExportAt';
+
+export function getLastExportAt(): string | null {
+  try {
+    return localStorage.getItem(LAST_EXPORT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setLastExportAt(iso: string): void {
+  try {
+    localStorage.setItem(LAST_EXPORT_KEY, iso);
+  } catch {
+    /* noop */
+  }
+}
 
 /**
  * Snapshot complet de l'espace de travail. Toutes les données de l'utilisateur
@@ -100,12 +139,21 @@ export function parseWorkspace(text: string): Workspace {
 
 export const localStorageAdapter: StorageAdapter = {
   load(): Workspace | null {
+    let raw: string | null = null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
       return parseWorkspace(raw);
     } catch (err) {
       console.error('BioVigie — lecture du stockage local impossible :', err);
+      // Conserve une copie du contenu illisible : rien n'est écrasé à chaud.
+      try {
+        if (raw !== null && localStorage.getItem(CORRUPT_KEY) === null) {
+          localStorage.setItem(CORRUPT_KEY, raw.slice(0, 200_000));
+        }
+      } catch {
+        /* noop */
+      }
       return null;
     }
   },
@@ -122,7 +170,7 @@ export function downloadWorkspace(workspace: Workspace): void {
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayISO();
   a.href = url;
   a.download = `biovigie-sauvegarde-${date}.json`;
   document.body.appendChild(a);

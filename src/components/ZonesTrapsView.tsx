@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   TRAP_STATUS_LABELS,
   TRAP_TYPE_LABELS,
@@ -51,6 +52,9 @@ export function ZonesTrapsView({
   const [trapTarget, setTrapTarget] = useState(insectGroups[0]?.id ?? 'mouches');
   const [trapStatus, setTrapStatus] = useState<TrapStatus>('active');
   const [trapNote, setTrapNote] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<
+    { kind: 'zone' | 'trap'; id: string; label: string } | null
+  >(null);
 
   const trapStats = useMemo(() => {
     const map = new Map<string, { total: number; count: number; abnormal: number }>();
@@ -150,7 +154,7 @@ export function ZonesTrapsView({
                       <td className="py-3 px-5 text-right">
                         <button
                           type="button"
-                          onClick={() => onDeleteZone(z.id)}
+                          onClick={() => setPendingDelete({ kind: 'zone', id: z.id, label: z.name })}
                           aria-label={`Supprimer ${z.name}`}
                           className="p-1.5 text-[#667085] hover:text-[#B91C1C] cursor-pointer"
                         >
@@ -276,7 +280,7 @@ export function ZonesTrapsView({
                       <td className="py-3 px-5 text-right">
                         <button
                           type="button"
-                          onClick={() => onDeleteTrap(t.id)}
+                          onClick={() => setPendingDelete({ kind: 'trap', id: t.id, label: t.code })}
                           aria-label={`Supprimer ${t.code}`}
                           className="p-1.5 text-[#667085] hover:text-[#B91C1C] cursor-pointer"
                         >
@@ -366,6 +370,42 @@ export function ZonesTrapsView({
           </div>
         </form>
       </section>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={
+          pendingDelete?.kind === 'zone'
+            ? `Supprimer la zone « ${pendingDelete.label} » ?`
+            : `Supprimer le piège « ${pendingDelete?.label ?? ''} » ?`
+        }
+        message={
+          pendingDelete
+            ? pendingDelete.kind === 'zone'
+              ? (() => {
+                  const codes = traps
+                    .filter((t) => t.zoneId === pendingDelete.id)
+                    .map((t) => t.code);
+                  const nReadings = enrichedReadings.filter((r) => codes.includes(r.trapCode)).length;
+                  return `La zone et ses ${codes.length} piège(s) seront supprimés, ainsi que ${nReadings} relevé(s) associés. Vous pourrez annuler pendant 30 secondes.`;
+                })()
+              : (() => {
+                  const trap = traps.find((t) => t.id === pendingDelete.id);
+                  const nReadings = enrichedReadings.filter(
+                    (r) => trap !== undefined && r.trapCode === trap.code
+                  ).length;
+                  return `Le piège sera supprimé avec ses ${nReadings} relevé(s). Vous pourrez annuler pendant 30 secondes.`;
+                })()
+            : ''
+        }
+        confirmLabel="Supprimer"
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'zone') void onDeleteZone(pendingDelete.id);
+          else void onDeleteTrap(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }

@@ -1,15 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Menu } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Loader2, Menu } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
 import { OverviewView } from './components/OverviewView';
-import { CorrelationView } from './components/CorrelationView';
-import { ImportView } from './components/ImportView';
-import { ZonesTrapsView } from './components/ZonesTrapsView';
-import { AlertsCapaView } from './components/AlertsCapaView';
-import { AuditReportView } from './components/AuditReportView';
-import { GuideView } from './components/GuideView';
-import { SettingsView } from './components/SettingsView';
+
+// Vues chargées à la demande : le bundle d'ouverture ne contient que le tableau
+// de bord (recharts, xlsx et le guide sortent du premier téléchargement).
+const CorrelationView = lazy(() =>
+  import('./components/CorrelationView').then((m) => ({ default: m.CorrelationView }))
+);
+const ImportView = lazy(() =>
+  import('./components/ImportView').then((m) => ({ default: m.ImportView }))
+);
+const ZonesTrapsView = lazy(() =>
+  import('./components/ZonesTrapsView').then((m) => ({ default: m.ZonesTrapsView }))
+);
+const AlertsCapaView = lazy(() =>
+  import('./components/AlertsCapaView').then((m) => ({ default: m.AlertsCapaView }))
+);
+const AuditReportView = lazy(() =>
+  import('./components/AuditReportView').then((m) => ({ default: m.AuditReportView }))
+);
+const GuideView = lazy(() =>
+  import('./components/GuideView').then((m) => ({ default: m.GuideView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
 import {
   ACTIVITY_PRESETS,
   DEFAULT_IMPORT_TEMPLATES,
@@ -17,12 +34,17 @@ import {
   generateDemoDataset,
 } from './lib/presets';
 import { addDaysISO, enrichReadings } from './lib/analyticsEngine';
+import { todayISO } from './lib/date';
 import { fetchOpenMeteoWeather } from './lib/weatherService';
 import {
   WORKSPACE_VERSION,
+  clearCorruptBackup,
   downloadWorkspace,
+  getLastExportAt,
+  hasCorruptBackup,
   localStorageAdapter,
   parseWorkspace,
+  setLastExportAt,
   type Workspace,
 } from './lib/storage';
 import type {
@@ -40,6 +62,16 @@ import type {
   Zone,
 } from './types/domain';
 
+/** Fallback de chargement des vues chargées à la demande. */
+function ViewFallback() {
+  return (
+    <div className="flex items-center justify-center gap-2 py-24 text-sm text-[#667085]">
+      <Loader2 className="w-4 h-4 animate-spin text-[#0F766E]" />
+      Chargement de la vue…
+    </div>
+  );
+}
+
 const VIEW_TITLES: Record<ViewId, string> = {
   overview: 'Tableau de bord',
   correlation: 'Corrélation météo',
@@ -51,14 +83,55 @@ const VIEW_TITLES: Record<ViewId, string> = {
   settings: 'Paramétrage',
 };
 
+/** Vue lue dans le fragment d’URL (#/correlation) : permet retour arrière et liens directs. */
+function viewFromHash(): ViewId | null {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  return raw in VIEW_TITLES ? (raw as ViewId) : null;
+}
+
 function makeLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** Copie de travail permettant d'annuler une suppression pendant 30 s. */
+interface WorkspaceSnapshot {
+  sites: Site[];
+  zones: Zone[];
+  traps: Trap[];
+  readings: Reading[];
+  weatherBySite: Record<string, WeatherDay[]>;
+  weatherSyncedAt: Record<string, string>;
+  alerts: AlertRecord[];
+  capas: CapaAction[];
+  insectGroups: InsectGroupConfig[];
+  importProfiles: ImportProfile[];
+  activeSiteId: string;
+  isSampleData: boolean;
+}
+
 function BioVigieApp() {
   const [isHydrated, setIsHydrated] = useState(false);
-  const [activeView, setActiveView] = useState<ViewId>('overview');
+  const [corruptBackup, setCorruptBackup] = useState(false);
+  const [backupStale, setBackupStale] = useState(false);
+  const [backupDaysAgo, setBackupDaysAgo] = useState<number | null>(null);
+  const [backupReminderDismissed, setBackupReminderDismissed] = useState(false);
+  const [undoState, setUndoState] = useState<{ snapshot: WorkspaceSnapshot; label: string; until: number } | null>(null);
+  const [activeView, setActiveViewState] = useState<ViewId>(() => viewFromHash() ?? 'overview');
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Navigation : conserve la vue dans l’URL (#/correlation) pour le retour arrière,
+  // le rafraîchissement et les liens directs vers une vue.
+  const setActiveView = useCallback((view: ViewId) => {
+    setActiveViewState(view);
+    const nextHash = `#/${view}`;
+    if (window.location.hash !== nextHash) window.location.hash = nextHash;
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => setActiveViewState(viewFromHash() ?? 'overview');
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   const [profileType, setProfileType] = useState<ProfileType>('quality_manager');
   const [pendingAnomaly, setPendingAnomaly] = useState<EnrichedReading | null>(null);
 
@@ -105,9 +178,21 @@ function BioVigieApp() {
     setProfileType('quality_manager');
   }, []);
 
-  // Hydration: restore the saved workspace, or start from the demo dataset
+  // Hydration: restore the saved workspace, or start from the demo dataset.
+  // Lecture synchrone du localStorage au montage : c'est le motif recommandé pour
+  // un stockage externe (impossible à lire proprement pendant le rendu initial).
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     const saved = localStorageAdapter.load();
+    setCorruptBackup(hasCorruptBackup());
+    const lastExport = getLastExportAt();
+    if (lastExport) {
+      const days = Math.floor((Date.now() - Date.parse(lastExport)) / 86_400_000);
+      setBackupDaysAgo(days);
+      setBackupStale(days > 30);
+    } else {
+      setBackupStale(true);
+    }
     if (saved) {
       setSites(saved.sites);
       setActiveSiteId(
@@ -132,6 +217,15 @@ function BioVigieApp() {
     }
     setIsHydrated(true);
   }, [loadDemoData]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  // Mode démonstration : rien n'est persisté. On retire d'éventuelles données
+  // orphelines laissées en mémoire par une annulation (retour au jeu d'exemple),
+  // sinon un rechargement réafficherait une sauvegarde partielle.
+  useEffect(() => {
+    if (!isHydrated || !isSampleData) return;
+    localStorageAdapter.clear();
+  }, [isHydrated, isSampleData]);
 
   // Auto-save (debounced) once the data belongs to the user
   useEffect(() => {
@@ -185,6 +279,52 @@ function BioVigieApp() {
     [sites, activeSiteId]
   );
 
+  // ---- Undo: snapshot before a destructive change, restorable for 30 s
+  const captureSnapshot = (label: string) => {
+    setUndoState({
+      snapshot: {
+        sites,
+        zones,
+        traps,
+        readings,
+        weatherBySite,
+        weatherSyncedAt,
+        alerts,
+        capas,
+        insectGroups,
+        importProfiles,
+        activeSiteId,
+        isSampleData,
+      },
+      label,
+      until: Date.now() + 30_000,
+    });
+  };
+
+  const handleUndo = () => {
+    if (!undoState) return;
+    const s = undoState.snapshot;
+    setSites(s.sites);
+    setZones(s.zones);
+    setTraps(s.traps);
+    setReadings(s.readings);
+    setWeatherBySite(s.weatherBySite);
+    setWeatherSyncedAt(s.weatherSyncedAt);
+    setAlerts(s.alerts);
+    setCapas(s.capas);
+    setInsectGroups(s.insectGroups);
+    setImportProfiles(s.importProfiles);
+    setActiveSiteId(s.activeSiteId);
+    setIsSampleData(s.isSampleData);
+    setUndoState(null);
+  };
+
+  useEffect(() => {
+    if (!undoState) return;
+    const timer = window.setTimeout(() => setUndoState(null), Math.max(0, undoState.until - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [undoState]);
+
   const siteZones = useMemo(
     () => zones.filter((z) => z.siteId === activeSiteId),
     [zones, activeSiteId]
@@ -231,7 +371,7 @@ function BioVigieApp() {
     setWeatherSyncMessage(null);
     try {
       const dates = siteReadings.map((r) => r.date).sort();
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayISO();
       const startDate = dates.length > 0 ? addDaysISO(dates[0], -35) : addDaysISO(today, -120);
       const endDate = dates.length > 0 ? (dates[dates.length - 1] > today ? today : dates[dates.length - 1]) : today;
 
@@ -289,17 +429,24 @@ function BioVigieApp() {
   };
 
   const handleDeleteSite = async (siteId: string) => {
-    setSites((prev) => {
-      const remaining = prev.filter((s) => s.id !== siteId);
-      setActiveSiteId(remaining[0]?.id ?? '');
-      return remaining;
-    });
+    captureSnapshot('Site supprimé — suppression de ses relevés, alertes et CAPA');
+    const remaining = sites.filter((s) => s.id !== siteId);
+    const nextActiveSiteId = remaining.some((s) => s.id === activeSiteId)
+      ? activeSiteId
+      : (remaining[0]?.id ?? '');
+    setSites(remaining);
+    setActiveSiteId(nextActiveSiteId);
     setZones((prev) => prev.filter((z) => z.siteId !== siteId));
     setTraps((prev) => prev.filter((t) => t.siteId !== siteId));
     setReadings((prev) => prev.filter((r) => r.siteId !== siteId));
     setAlerts((prev) => prev.filter((a) => a.siteId !== siteId));
     setCapas((prev) => prev.filter((c) => c.siteId !== siteId));
     setWeatherBySite((prev) => {
+      const next = { ...prev };
+      delete next[siteId];
+      return next;
+    });
+    setWeatherSyncedAt((prev) => {
       const next = { ...prev };
       delete next[siteId];
       return next;
@@ -346,6 +493,7 @@ function BioVigieApp() {
 
   const handleDeleteZone = async (zoneId: string) => {
     if (!activeSite) return;
+    captureSnapshot('Zone supprimée — ses pièges associés ont été retirés');
     setZones((prev) => prev.filter((z) => z.id !== zoneId));
     setTraps((prev) => prev.filter((t) => t.zoneId !== zoneId));
     setIsSampleData(false);
@@ -364,6 +512,7 @@ function BioVigieApp() {
 
   const handleDeleteTrap = async (trapId: string) => {
     if (!activeSite) return;
+    captureSnapshot('Piège supprimé');
     setTraps((prev) => prev.filter((t) => t.id !== trapId));
     setIsSampleData(false);
   };
@@ -414,6 +563,7 @@ function BioVigieApp() {
 
   const handleDeleteCapa = async (capaId: string) => {
     if (!activeSite) return;
+    captureSnapshot('CAPA supprimée');
     setCapas((prev) => prev.filter((c) => c.id !== capaId));
     setIsSampleData(false);
   };
@@ -519,11 +669,18 @@ function BioVigieApp() {
       importProfiles,
     };
     downloadWorkspace(workspace);
+    const lastExport = new Date().toISOString();
+    setLastExportAt(lastExport);
+    const days = Math.floor((Date.now() - Date.parse(lastExport)) / 86_400_000);
+    setBackupDaysAgo(days);
+    setBackupStale(days > 30);
+    setBackupReminderDismissed(false);
   };
 
   const handleImportData = async (file: File) => {
     const text = await file.text();
     const ws = parseWorkspace(text);
+    captureSnapshot('Sauvegarde importée — données remplacées');
     setSites(ws.sites);
     setActiveSiteId(
       ws.activeSiteId && ws.sites.some((s) => s.id === ws.activeSiteId)
@@ -539,13 +696,19 @@ function BioVigieApp() {
     setCapas(ws.capas);
     setInsectGroups(ws.insectGroups.length > 0 ? ws.insectGroups : DEFAULT_INSECT_GROUPS);
     setImportProfiles(ws.importProfiles);
+    // La sauvegarde importée remplace la copie de conservation d'une lecture échouée
+    clearCorruptBackup();
+    setCorruptBackup(false);
     setProfileType(ws.profileType);
     setIsSampleData(false);
     setAppError(null);
   };
 
   const handleResetData = async () => {
+    captureSnapshot('Données effacées — jeu de démonstration restauré');
     localStorageAdapter.clear();
+    clearCorruptBackup();
+    setCorruptBackup(false);
     loadDemoData();
     setWeatherSyncedAt({});
     setIsSampleData(true);
@@ -620,6 +783,76 @@ function BioVigieApp() {
             </div>
           )}
 
+          {/* Copie de conservation d'une sauvegarde illisible détectée au démarrage */}
+          {corruptBackup && (
+            <div className="bg-[#FFFAEB] border border-[#FDE68A] rounded-md px-4 py-3 text-[13px] text-[#B54708] flex flex-col sm:flex-row sm:items-center gap-3">
+              <span className="flex-1 leading-relaxed">
+                Une sauvegarde locale existante n’a pas pu être lue : une copie de conservation
+                a été gardée et vos modifications n’ont pas écrasé le fichier d’origine.{' '}
+                Importez votre fichier de sauvegarde (Paramétrage › Données &amp; sauvegarde)
+                pour restaurer vos données.
+              </span>
+              <button
+                type="button"
+                onClick={() => setCorruptBackup(false)}
+                className="shrink-0 px-3 py-1.5 text-[12px] font-medium bg-white border border-[#FDE68A] text-[#B54708] rounded-md hover:bg-[#FFFBEB] cursor-pointer"
+              >
+                J’ai compris
+              </button>
+            </div>
+          )}
+
+          {/* Rappel de sauvegarde : le stockage vit dans le navigateur seul */}
+          {!isSampleData &&
+            sites.length > 0 &&
+            !backupReminderDismissed &&
+            backupStale && (
+              <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-md px-4 py-3 text-[13px] text-[#1E40AF] flex flex-col sm:flex-row sm:items-center gap-3">
+                <span className="flex-1 leading-relaxed">
+                  Vos données ne vivent que dans ce navigateur :{' '}
+                  <strong>
+                    {backupDaysAgo !== null
+                      ? `dernière sauvegarde exportée il y a ${backupDaysAgo} jours`
+                      : 'aucune sauvegarde exportée pour le moment'}
+                  </strong>
+                  . Exportez un fichier .json à conserver ailleurs (clé USB, Drive…).
+                </span>
+                <span className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportData}
+                    className="px-3 py-1.5 text-[12px] font-medium bg-[#0F766E] text-white rounded-md hover:bg-[#115E59] cursor-pointer whitespace-nowrap"
+                  >
+                    Exporter maintenant
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBackupReminderDismissed(true)}
+                    className="px-3 py-1.5 text-[12px] font-medium bg-white border border-[#BFDBFE] text-[#1E40AF] rounded-md hover:bg-[#EFF6FF] cursor-pointer whitespace-nowrap"
+                  >
+                    Plus tard
+                  </button>
+                </span>
+              </div>
+            )}
+
+          {/* Annulation d'une action destructive (30 s) */}
+          {undoState && (
+            <div
+              role="status"
+              className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 no-print bg-[#112122] text-white rounded-lg shadow-2xl px-4 py-3 flex items-center gap-4 max-w-[calc(100vw-2rem)]"
+            >
+              <span className="text-[13px] leading-snug">{undoState.label}</span>
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="shrink-0 px-3 py-1.5 text-[12px] font-semibold bg-[#0F766E] text-white rounded-md hover:bg-[#115E59] cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          )}
+
           {/* Empty workspace onboarding */}
           {sites.length === 0 && activeView !== 'settings' && (
             <section className="bg-white border border-[#E4E7EC] rounded-lg p-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -651,7 +884,7 @@ function BioVigieApp() {
             </section>
           )}
 
-          <>
+          <Suspense fallback={<ViewFallback />}>
             {activeView === 'overview' && (
               <OverviewView
                 site={activeSite}
@@ -759,7 +992,7 @@ function BioVigieApp() {
                 onResetData={handleResetData}
               />
             )}
-          </>
+          </Suspense>
         </main>
       </div>
     </div>

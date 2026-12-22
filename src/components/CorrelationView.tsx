@@ -21,7 +21,6 @@ import {
 } from '../lib/analyticsEngine';
 import { fetchOpenMeteoForecast } from '../lib/weatherService';
 import type {
-  ActivityForecastDay,
   EnrichedReading,
   ForecastRisk,
   InsectGroupConfig,
@@ -727,7 +726,12 @@ export function CorrelationView({
                   : peak.risk === 'medium'
                     ? `${peak.predicted} captures attendues, au-dessus du seuil d’alerte agrégé (${peak.warningRef}).`
                     : `${peak.predicted} captures attendues, sous les seuils d’alerte (${peak.warningRef}).`}{' '}
-                Groupe moteur : {peak.driverGroup} (décalage J-{peak.driverLagDays}).
+                Groupe moteur : {peak.driverGroup} (décalage J-{peak.driverLagDays}).{' '}
+                <span className="opacity-90">
+                  Modèle calibré sur {peak.historyReadings} relevé(s) des{' '}
+                  {site?.baselineWindowWeeks ?? 8} dernières semaines · confiance{' '}
+                  <strong>{peak.confidence}</strong>.
+                </span>
               </div>
 
               {/* Chart: forecast rain + predicted vs baseline activity */}

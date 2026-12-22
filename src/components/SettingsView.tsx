@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ACTIVITY_PRESETS } from '../lib/presets';
 import { searchCityCoordinates, type GeoLocationResult } from '../lib/weatherService';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   PROFILE_TYPE_LABELS,
   SENSITIVITY_LABELS,
@@ -71,6 +72,8 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [subTab, setSubTab] = useState<'sites' | 'insects' | 'profiles' | 'data'>('sites');
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [pendingImport, setPendingImport] = useState<File | null>(null);
+  const [isDeleteSiteOpen, setIsDeleteSiteOpen] = useState(false);
 
   // New site form
   const [siteName, setSiteName] = useState('');
@@ -262,7 +265,7 @@ export function SettingsView({
                 {sites.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => onDeleteSite(activeSite.id)}
+                    onClick={() => setIsDeleteSiteOpen(true)}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#B91C1C] hover:underline cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -525,7 +528,7 @@ export function SettingsView({
               </table>
             </div>
 
-            <form onSubmit={handleAddGroup} className="p-5 bg-[#F9FAFB] border-t border-[#E4E7EC] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 items-end">
+            <form onSubmit={handleAddGroup} className="p-5 bg-[#F9FAFB] border-t border-[#E4E7EC] grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 items-end">
               <div className="col-span-2">
                 <label className="block text-xs font-medium text-[#344054] mb-1">Nom du groupe *</label>
                 <input
@@ -590,6 +593,16 @@ export function SettingsView({
                     className="w-full bg-white border border-[#D0D5DD] rounded-md px-2 py-2 text-xs font-mono tabular-nums"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#344054] mb-1">Couleur</label>
+                <input
+                  type="color"
+                  value={grpColor}
+                  onChange={(e) => setGrpColor(e.target.value)}
+                  aria-label="Couleur du groupe d’insectes"
+                  className="w-full h-[38px] bg-white border border-[#D0D5DD] rounded-md px-1.5 py-1.5 cursor-pointer"
+                />
               </div>
               <button
                 type="submit"
@@ -674,20 +687,10 @@ export function SettingsView({
                   type="file"
                   accept="application/json,.json"
                   className="hidden"
-                  onChange={async (e) => {
+                  onChange={(e) => {
                     const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      await onImportData(file);
-                      setFeedback({ kind: 'ok', text: `Sauvegarde « ${file.name} » importée avec succès.` });
-                    } catch (err) {
-                      setFeedback({
-                        kind: 'error',
-                        text: err instanceof Error ? err.message : 'Import impossible : fichier invalide.',
-                      });
-                    } finally {
-                      e.target.value = '';
-                    }
+                    e.target.value = '';
+                    if (file) setPendingImport(file);
                   }}
                 />
               </label>
@@ -733,6 +736,44 @@ export function SettingsView({
           </section>
         </div>
       )}
+
+      <ConfirmDialog
+        open={isDeleteSiteOpen}
+        title={`Supprimer le site « ${activeSite?.name ?? ''} » ?`}
+        message="Tous les relevés, zones, pièges, alertes et CAPA de ce site seront supprimés. Vous pourrez annuler pendant 30 secondes."
+        confirmLabel="Supprimer le site"
+        onConfirm={() => {
+          if (activeSite) onDeleteSite(activeSite.id);
+          setIsDeleteSiteOpen(false);
+        }}
+        onCancel={() => setIsDeleteSiteOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={pendingImport !== null}
+        title="Remplacer toutes les données ?"
+        message={
+          pendingImport
+            ? `L’import du fichier « ${pendingImport.name} » remplacera intégralement les données actuelles de ce navigateur (sites, relevés, météo, alertes, CAPA). Pensez à exporter une sauvegarde avant.`
+            : ''
+        }
+        confirmLabel="Importer et remplacer"
+        onConfirm={async () => {
+          const file = pendingImport;
+          setPendingImport(null);
+          if (!file) return;
+          try {
+            await onImportData(file);
+            setFeedback({ kind: 'ok', text: `Sauvegarde « ${file.name} » importée avec succès.` });
+          } catch (err) {
+            setFeedback({
+              kind: 'error',
+              text: err instanceof Error ? err.message : 'Import impossible : fichier invalide.',
+            });
+          }
+        }}
+        onCancel={() => setPendingImport(null)}
+      />
     </div>
   );
 }

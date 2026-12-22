@@ -276,6 +276,10 @@ export interface ActivityForecastDay {
   tempMeanC: number | null;
   precipMm: number | null;
   humidityPct: number | null;
+  /** Nombre de relevés retenus pour calibrer le modèle (fenêtre glissante du site). */
+  historyReadings: number;
+  /** Niveau de confiance indicatif selon le volume d'historique exploité. */
+  confidence: 'faible' | 'moyen' | 'élevé';
 }
 
 export interface ActivityPreset {

@@ -85,7 +85,7 @@ function computeBioIndex(
   const optMid = (group.optTempMin + group.optTempMax) / 2;
   const halfSpan = Math.max(4, (group.optTempMax - group.optTempMin) / 2 + 4);
   const tempDiff = Math.abs(w.tempMeanC - optMid);
-  let tempFactor = 1;
+  let tempFactor: number;
   if (w.tempMeanC <= group.baseTempC) {
     tempFactor = 0.28;
   } else if (w.tempMeanC < group.optTempMin) {
@@ -486,12 +486,25 @@ export function predictActivity(
   );
 
   // ---- 1. Per-group statistics fitted on observed readings
+  // Fenêtre glissante : on ne calibre que sur les `baselineWindowWeeks` dernières
+  // semaines (8 par défaut) pour refléter l'activité récente plutôt que l'ancien historique.
+  const windowWeeks = Math.max(1, Math.min(52, site?.baselineWindowWeeks ?? 8));
+  const lastReadingDate = enriched.reduce(
+    (max, r) => (r.date > max ? r.date : max),
+    ''
+  );
+  const windowStart = lastReadingDate ? addDaysISO(lastReadingDate, -windowWeeks * 7) : '';
+  const windowed = windowStart
+    ? enriched.filter((r) => r.date >= windowStart)
+    : enriched;
+  const historyReadings = windowed.length;
+
   const dailyByGroup = new Map<string, Map<string, number>>();
   const warnSamples = new Map<string, number[]>();
   const critSamples = new Map<string, number[]>();
   const trapsByGroup = new Map<string, Set<string>>();
 
-  for (const r of enriched) {
+  for (const r of windowed) {
     if (!groupMap.has(r.insectGroup)) continue;
 
     const byDate = dailyByGroup.get(r.insectGroup) ?? new Map<string, number>();
@@ -599,6 +612,8 @@ export function predictActivity(
       tempMeanC: day.tempMeanC,
       precipMm: day.precipMm,
       humidityPct: day.humidityPct,
+      historyReadings,
+      confidence: historyReadings >= 150 ? 'élevé' : historyReadings >= 60 ? 'moyen' : 'faible',
     };
   });
 }

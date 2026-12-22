@@ -49,7 +49,9 @@ Prérequis : Node.js ≥ 20
 ```bash
 npm install        # installer les dépendances
 npm run dev        # serveur de développement sur http://localhost:3000
-npm run typecheck  # vérification TypeScript
+npm run typecheck  # vérification TypeScript (mode strict)
+npm run lint       # analyse du code (ESLint)
+npm test           # tests unitaires (Vitest)
 npm run build      # build de production dans dist/
 npm run preview    # prévisualisation du build
 ```

@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from './ConfirmDialog';
+import { addDaysLocalISO, todayISO } from '../lib/date';
 import {
   ALERT_STATUS_LABELS,
   CAPA_CATEGORY_LABELS,
@@ -56,11 +58,7 @@ export function AlertsCapaView({
   const [createLinkedCapa, setCreateLinkedCapa] = useState(true);
   const [draftCapaTitle, setDraftCapaTitle] = useState('');
   const [draftResponsible, setDraftResponsible] = useState('Responsable Qualité');
-  const [draftDueDate, setDraftDueDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 14);
-    return d.toISOString().slice(0, 10);
-  });
+  const [draftDueDate, setDraftDueDate] = useState(() => addDaysLocalISO(todayISO(), 14));
 
   // New standalone CAPA form
   const [capaTitle, setCapaTitle] = useState('');
@@ -69,14 +67,11 @@ export function AlertsCapaView({
   const [capaCategory, setCapaCategory] = useState<CapaCategory>('proofing');
   const [capaZone, setCapaZone] = useState(zones[0]?.name ?? '');
   const [capaOwner, setCapaOwner] = useState('');
-  const [capaDue, setCapaDue] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 21);
-    return d.toISOString().slice(0, 10);
-  });
+  const [capaDue, setCapaDue] = useState(() => addDaysLocalISO(todayISO(), 21));
   const [capaEvidence, setCapaEvidence] = useState('');
 
   const [alertNotesEdit, setAlertNotesEdit] = useState<Record<string, string>>({});
+  const [pendingDeleteCapa, setPendingDeleteCapa] = useState<{ id: string; title: string } | null>(null);
   const [capaEvidenceEdit, setCapaEvidenceEdit] = useState<Record<string, string>>({});
 
   const alertKeys = useMemo(() => new Set(alerts.map((a) => a.readingKey)), [alerts]);
@@ -505,7 +500,7 @@ export function AlertsCapaView({
                           </select>
                           <button
                             type="button"
-                            onClick={() => onDeleteCapa(c.id)}
+                            onClick={() => setPendingDeleteCapa({ id: c.id, title: c.title })}
                             aria-label={`Supprimer ${c.title}`}
                             className="p-1.5 text-[#667085] hover:text-[#B91C1C] cursor-pointer"
                           >
@@ -644,6 +639,18 @@ export function AlertsCapaView({
           </section>
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteCapa !== null}
+        title={`Supprimer la CAPA « ${pendingDeleteCapa?.title ?? ''} » ?`}
+        message="L’action corrective/préventive et son suivi d’effectivité seront supprimés. Vous pourrez annuler pendant 30 secondes."
+        confirmLabel="Supprimer la CAPA"
+        onConfirm={() => {
+          if (pendingDeleteCapa) onDeleteCapa(pendingDeleteCapa.id);
+          setPendingDeleteCapa(null);
+        }}
+        onCancel={() => setPendingDeleteCapa(null)}
+      />
     </div>
   );
 }

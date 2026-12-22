@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
+import { todayISO, toLocalISO } from '../lib/date';
 import {
   CheckCircle2,
   Download,
@@ -47,9 +47,10 @@ function normalizeDate(raw: unknown, fmt: DateFormatOption): string | null {
   const s = String(raw).trim().slice(0, 20);
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
 
-  const slashMatch = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+  const slashMatch = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
   if (slashMatch) {
-    let [, a, b, y] = slashMatch;
+    const [, a, b] = slashMatch;
+    let y = slashMatch[3];
     if (y.length === 2) y = `20${y}`;
     const ai = Number(a);
     const bi = Number(b);
@@ -66,7 +67,7 @@ function normalizeDate(raw: unknown, fmt: DateFormatOption): string | null {
 
   const parsed = new Date(s);
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().slice(0, 10);
+    return toLocalISO(parsed);
   }
   return null;
 }
@@ -133,7 +134,7 @@ export function ImportView({
   // Manual entry state
   const [manualTrap, setManualTrap] = useState('');
   const [manualZone, setManualZone] = useState(zones[0]?.name ?? '');
-  const [manualDate, setManualDate] = useState(new Date().toISOString().slice(0, 10));
+  const [manualDate, setManualDate] = useState(todayISO());
   const [manualGroup, setManualGroup] = useState(insectGroups[0]?.id ?? 'mouches');
   const [manualCount, setManualCount] = useState('0');
   const [manualNotes, setManualNotes] = useState('');
@@ -155,6 +156,8 @@ export function ImportView({
 
     try {
       if (ext === 'xlsx' || ext === 'xls') {
+        // Lecteur Excel chargé à la demande : hors du bundle d'ouverture (~300 Ko de moins)
+        const XLSX = await import('xlsx');
         const buffer = await file.arrayBuffer();
         const wb = XLSX.read(buffer, { type: 'array' });
         const sheetName = wb.SheetNames[0];

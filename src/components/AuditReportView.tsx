@@ -9,6 +9,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Download, Printer } from 'lucide-react';
+import { todayISO } from '../lib/date';
 import {
   buildWeeklyTrendSeries,
   computeLagCorrelationMatrix,
@@ -75,7 +76,7 @@ export function AuditReportView({
   const exportAuditCsv = () => {
     const lines = [
       `Rapport d'audit BioVigie;${site?.name ?? ''};${STANDARD_CLAUSE_MAP[selectedStandard]}`,
-      `Généré le;${new Date().toISOString().slice(0, 10)}`,
+      `Généré le;${todayISO()}`,
       `Relevés analysés;${stats.total};Captures;${stats.totalCaptures};Pics anormaux;${stats.abnormal};Conformité;${stats.complianceRate}%`,
       '',
       'ACTIONS CORRECTIVES (CAPA)',
@@ -96,7 +97,7 @@ export function AuditReportView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `rapport_audit_${site?.code || 'site'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `rapport_audit_${site?.code || 'site'}_${todayISO()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -173,7 +174,7 @@ export function AuditReportView({
             </p>
           </div>
           <div className="text-left sm:text-right text-xs text-[#667085] font-mono tabular-nums shrink-0">
-            <div>Édité le {formatLongDate(new Date().toISOString().slice(0, 10))}</div>
+            <div>Édité le {formatLongDate(todayISO())}</div>
             <div className="mt-1">BioVigie Food Safety</div>
           </div>
         </header>
